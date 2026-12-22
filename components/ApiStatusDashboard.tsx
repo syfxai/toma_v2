@@ -50,7 +50,7 @@ const ApiStatusDashboard: React.FC<ApiStatusDashboardProps> = ({ pin }) => {
   const [metrics, setMetrics] = useState<ApiMetricsData | null>(null);
   const [logs, setLogs] = useState<ApiLogItem[]>([]);
   const [models, setModels] = useState<{ geminiActive: string; groqActive: string; whisperActive: string }>({
-    geminiActive: 'gemini-2.5-flash-lite',
+    geminiActive: 'gemini-3.5-flash-lite',
     groqActive: 'qwen/qwen3.8-27b',
     whisperActive: 'whisper-large-v3-turbo'
   });
@@ -240,10 +240,10 @@ const ApiStatusDashboard: React.FC<ApiStatusDashboardProps> = ({ pin }) => {
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {(healthData.length > 0 ? healthData : [
-            { name: 'Chef Toma Chat', provider: 'Groq', model: models.groqActive, status: 'healthy', latencyMs: 380, message: 'Berfungsi dengan lancar' },
-            { name: 'Penjana Resepi AI', provider: 'Google Gemini', model: models.geminiActive, status: 'healthy', latencyMs: 520, message: 'Berfungsi dengan pantas' },
-            { name: 'Transkripsi Suara (Whisper)', provider: 'Groq', model: models.whisperActive, status: 'healthy', latencyMs: 140, message: 'Model audio sedia digunakan' },
-            { name: 'Penterjemah Bahasa', provider: 'Google Gemini', model: models.geminiActive, status: 'healthy', latencyMs: 510, message: 'Enjin terjemahan aktif' }
+            { name: 'Chef Toma Chat', provider: 'Groq', model: models.groqActive, status: 'untested', message: 'Menunggu ujian sambungan' },
+            { name: 'Penjana Resepi AI', provider: 'Google Gemini', model: models.geminiActive, status: 'untested', message: 'Menunggu ujian sambungan' },
+            { name: 'Transkripsi Suara (Whisper)', provider: 'Groq', model: models.whisperActive, status: 'untested', message: 'Menunggu ujian sambungan' },
+            { name: 'Penterjemah Bahasa', provider: 'Google Gemini', model: models.geminiActive, status: 'untested', message: 'Menunggu ujian sambungan' }
           ] as ServiceHealth[]).map((service, idx) => (
             <div 
               key={idx}
@@ -286,7 +286,23 @@ const ApiStatusDashboard: React.FC<ApiStatusDashboardProps> = ({ pin }) => {
 
               <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
                 <span>{service.lastChecked ? `Diuji: ${new Date(service.lastChecked).toLocaleTimeString('ms-MY')}` : 'Sedia untuk semakan'}</span>
-                <span className="text-emerald-600 font-medium">Stabil</span>
+                <span className={
+                  service.status === 'healthy'
+                    ? 'text-emerald-600 font-medium'
+                    : service.status === 'degraded'
+                      ? 'text-amber-600 font-medium'
+                      : service.status === 'down'
+                        ? 'text-rose-600 font-medium'
+                        : 'text-gray-400 font-medium'
+                }>
+                  {service.status === 'healthy'
+                    ? 'Stabil'
+                    : service.status === 'degraded'
+                      ? 'Amaran'
+                      : service.status === 'down'
+                        ? 'Terputus'
+                        : 'Menunggu'}
+                </span>
               </div>
             </div>
           ))}

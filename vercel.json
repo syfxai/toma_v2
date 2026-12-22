@@ -1,4 +1,27 @@
 {
+  "rewrites": [
+    {
+      "source": "/api/admin/api-status",
+      "destination": "/api/admin/apiStatus"
+    }
+  ],
+  "functions": {
+    "api/prices.ts": {
+      "includeFiles": "data/**"
+    },
+    "api/generateRecipe.ts": {
+      "maxDuration": 30
+    },
+    "api/chat.ts": {
+      "maxDuration": 30
+    },
+    "api/translate.ts": {
+      "maxDuration": 30
+    },
+    "api/transcribe.ts": {
+      "maxDuration": 30
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

@@ -1,4 +1,5 @@
-import { checkAllApiHealth, getApiMetrics } from '../lib/apiTracker';
+import { checkAllApiHealth, getApiMetrics } from '../../lib/apiTracker';
+import { getGeminiModels, getGroqChatModels } from '../../lib/aiClient';
 
 export default async function handler(req: any, res: any) {
   // Allow GET or POST
@@ -25,8 +26,8 @@ export default async function handler(req: any, res: any) {
       metrics,
       logs,
       models: {
-        geminiActive: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
-        groqActive: process.env.GROQ_CHAT_MODEL || 'qwen/qwen3.8-27b',
+        geminiActive: getGeminiModels()[0],
+        groqActive: getGroqChatModels()[0],
         whisperActive: 'whisper-large-v3-turbo'
       },
       timestamp: new Date().toISOString()
