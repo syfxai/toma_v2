@@ -1,6 +1,6 @@
-import { getClientIp, checkRateLimit } from './lib/rateLimit';
-import { recordApiCall } from './lib/apiTracker';
-import { AllProvidersFailedError, transcribeAudioWithFailover } from './lib/aiClient';
+import { getClientIp, checkRateLimit } from '../lib/rateLimit';
+import { recordApiCall } from '../lib/apiTracker';
+import { AllProvidersFailedError, transcribeAudioWithFailover } from '../lib/aiClient';
 
 export const config = {
   api: {

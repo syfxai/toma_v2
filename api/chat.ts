@@ -1,10 +1,10 @@
-import { getClientIp, checkRateLimit } from './lib/rateLimit';
-import { recordApiCall } from './lib/apiTracker';
+import { getClientIp, checkRateLimit } from '../lib/rateLimit';
+import { recordApiCall } from '../lib/apiTracker';
 import {
   AllProvidersFailedError,
   chatWithFailover,
   getGroqChatModels,
-} from './lib/aiClient';
+} from '../lib/aiClient';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {

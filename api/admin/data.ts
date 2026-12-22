@@ -1,5 +1,5 @@
 import { collection, getDocs, query, orderBy } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { db } from '../../lib/firebase';
 
 // Rate limiting in-memory for brute-force protection
 const failedAttempts = new Map<string, { count: number; resetAt: number }>();

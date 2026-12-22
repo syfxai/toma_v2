@@ -1,6 +1,6 @@
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from './lib/firebase';
-import { getClientIp, checkRateLimit } from './lib/rateLimit';
+import { db } from '../lib/firebase';
+import { getClientIp, checkRateLimit } from '../lib/rateLimit';
 
 const DISPOSABLE_DOMAINS = [
   'tempmail.com', '10minutemail.com', 'guerrillamail.com', 'sharklasers.com',

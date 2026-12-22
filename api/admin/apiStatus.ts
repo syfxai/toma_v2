@@ -1,5 +1,5 @@
-import { checkAllApiHealth, getApiMetrics } from '../lib/apiTracker';
-import { getGeminiModels, getGroqChatModels } from '../lib/aiClient';
+import { checkAllApiHealth, getApiMetrics } from '../../lib/apiTracker';
+import { getGeminiModels, getGroqChatModels } from '../../lib/aiClient';
 
 export default async function handler(req: any, res: any) {
   // Allow GET or POST
