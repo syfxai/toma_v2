@@ -1,4 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
+import {
+  fetchWithTimeout,
+  getGeminiModels,
+  getGroqChatModels,
+  getGroqReasoningEffort,
+  withTimeout,
+} from './aiClient';
 
 export interface ApiCallLog {
   id: string;
@@ -89,13 +96,43 @@ export function getApiMetrics() {
   };
 }
 
+const HEALTH_TIMEOUT_MS = 8000;
+
+async function pingGemini(apiKey: string, model: string): Promise<{ ok: boolean; latencyMs: number; message: string; status: 'healthy' | 'degraded' | 'down' }> {
+  const t0 = Date.now();
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const resp = await withTimeout(
+      ai.models.generateContent({
+        model,
+        contents: 'ping',
+      }),
+      HEALTH_TIMEOUT_MS,
+      `Gemini ${model}`
+    );
+    const latencyMs = Date.now() - t0;
+    if (resp.text) {
+      return { ok: true, latencyMs, status: 'healthy', message: 'Berfungsi dengan pantas' };
+    }
+    return { ok: false, latencyMs, status: 'degraded', message: 'Respons kosong diterima' };
+  } catch (err: any) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - t0,
+      status: 'down',
+      message: err?.message || 'Gagal menghubungi Gemini',
+    };
+  }
+}
+
 export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
   const results: ServiceHealth[] = [];
+  const groqKey = process.env.GROQ_API_KEY;
+  const groqChatModel = getGroqChatModels()[0];
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiModel = getGeminiModels()[0];
 
   // 1. Check Groq Chat
-  const groqKey = process.env.GROQ_API_KEY;
-  const groqChatModel = process.env.GROQ_CHAT_MODEL || 'qwen/qwen3.8-27b';
-
   if (!groqKey) {
     results.push({
       name: 'Chef Toma Chat',
@@ -107,21 +144,30 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
   } else {
     const t0 = Date.now();
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: groqChatModel,
-          messages: [{ role: 'user', content: 'ping' }],
-          max_completion_tokens: 5,
-        }),
-      });
+      const reasoningEffort = getGroqReasoningEffort(groqChatModel);
+      const body: Record<string, any> = {
+        model: groqChatModel,
+        messages: [{ role: 'user', content: 'ping' }],
+        max_completion_tokens: 16,
+      };
+      if (reasoningEffort) {
+        body.reasoning_effort = reasoningEffort;
+      }
 
-      const t1 = Date.now();
-      const latency = t1 - t0;
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+        HEALTH_TIMEOUT_MS
+      );
+
+      const latency = Date.now() - t0;
       if (res.ok) {
         results.push({
           name: 'Chef Toma Chat',
@@ -150,6 +196,7 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
         provider: 'Groq',
         model: groqChatModel,
         status: 'down',
+        latencyMs: Date.now() - t0,
         lastChecked: new Date().toISOString(),
         message: err?.message || 'Gagal menghubungi Groq',
       });
@@ -168,9 +215,13 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
   } else {
     const t0 = Date.now();
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/models/whisper-large-v3-turbo', {
-        headers: { Authorization: `Bearer ${groqKey}` },
-      });
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/models/whisper-large-v3-turbo',
+        {
+          headers: { Authorization: `Bearer ${groqKey}` },
+        },
+        HEALTH_TIMEOUT_MS
+      );
       const latency = Date.now() - t0;
       if (res.ok) {
         results.push({
@@ -199,6 +250,7 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
         provider: 'Groq',
         model: 'whisper-large-v3-turbo',
         status: 'down',
+        latencyMs: Date.now() - t0,
         lastChecked: new Date().toISOString(),
         message: err?.message || 'Gagal menghubungi model audio',
       });
@@ -206,9 +258,7 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
   }
 
   // 3. Check Gemini Recipe Generator
-  const geminiKey = process.env.GEMINI_API_KEY;
-  const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
-
+  let primaryGeminiCheck: { ok: boolean; latencyMs: number; message: string; status: 'healthy' | 'degraded' | 'down' } | null = null;
   if (!geminiKey) {
     results.push({
       name: 'Penjana Resepi AI',
@@ -218,45 +268,16 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
       message: 'GEMINI_API_KEY tidak dijumpai',
     });
   } else {
-    const t0 = Date.now();
-    try {
-      const ai = new GoogleGenAI({ apiKey: geminiKey });
-      const resp = await ai.models.generateContent({
-        model: geminiModel,
-        contents: 'ping',
-      });
-      const latency = Date.now() - t0;
-      if (resp.text) {
-        results.push({
-          name: 'Penjana Resepi AI',
-          provider: 'Google Gemini',
-          model: geminiModel,
-          status: 'healthy',
-          latencyMs: latency,
-          lastChecked: new Date().toISOString(),
-          message: 'Berfungsi dengan pantas',
-        });
-      } else {
-        results.push({
-          name: 'Penjana Resepi AI',
-          provider: 'Google Gemini',
-          model: geminiModel,
-          status: 'degraded',
-          latencyMs: latency,
-          lastChecked: new Date().toISOString(),
-          message: 'Respons kosong diterima',
-        });
-      }
-    } catch (err: any) {
-      results.push({
-        name: 'Penjana Resepi AI',
-        provider: 'Google Gemini',
-        model: geminiModel,
-        status: 'down',
-        lastChecked: new Date().toISOString(),
-        message: err?.message || 'Gagal menghubungi Gemini',
-      });
-    }
+    primaryGeminiCheck = await pingGemini(geminiKey, geminiModel);
+    results.push({
+      name: 'Penjana Resepi AI',
+      provider: 'Google Gemini',
+      model: geminiModel,
+      status: primaryGeminiCheck.status,
+      latencyMs: primaryGeminiCheck.latencyMs,
+      lastChecked: new Date().toISOString(),
+      message: primaryGeminiCheck.message,
+    });
   }
 
   // 4. Check Gemini Translator
@@ -269,15 +290,26 @@ export async function checkAllApiHealth(): Promise<ServiceHealth[]> {
       status: 'down',
       message: 'Kunci API terjemahan tidak dijumpai',
     });
+  } else if (process.env.GEMINI_API_KEY_TRANSLATE && process.env.GEMINI_API_KEY_TRANSLATE !== geminiKey) {
+    const translateCheck = await pingGemini(translateKey, geminiModel);
+    results.push({
+      name: 'Penterjemah Bahasa',
+      provider: 'Google Gemini',
+      model: geminiModel,
+      status: translateCheck.status,
+      latencyMs: translateCheck.latencyMs,
+      lastChecked: new Date().toISOString(),
+      message: translateCheck.message,
+    });
   } else {
     results.push({
       name: 'Penterjemah Bahasa',
       provider: 'Google Gemini',
       model: geminiModel,
-      status: results.find((r) => r.name === 'Penjana Resepi AI')?.status === 'healthy' ? 'healthy' : 'degraded',
-      latencyMs: results.find((r) => r.name === 'Penjana Resepi AI')?.latencyMs,
+      status: primaryGeminiCheck?.status === 'healthy' ? 'healthy' : 'degraded',
+      latencyMs: primaryGeminiCheck?.latencyMs,
       lastChecked: new Date().toISOString(),
-      message: 'Berkongsi enjin Gemini 2.5 Flash',
+      message: `Berkongsi enjin ${geminiModel}`,
     });
   }
 
